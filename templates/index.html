@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Protein Structure Predictor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+
+        .header {
+            background: rgba(255,255,255,0.05);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding: 16px 32px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            color: #888;
+        }
+
+        .main-container {
+            display: grid;
+            grid-template-columns: 340px 1fr;
+            gap: 0;
+            height: calc(100vh - 65px);
+        }
+
+        /* ---- Left Panel ---- */
+        .left-panel {
+            background: rgba(255,255,255,0.03);
+            border-right: 1px solid rgba(255,255,255,0.08);
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .section-title {
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #3a7bd5;
+            margin-bottom: 12px;
+        }
+
+        .example-btn {
+            display: block;
+            width: 100%;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            color: #ccc;
+            font-size: 13px;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s;
+        }
+        .example-btn:hover {
+            background: rgba(58, 123, 213, 0.2);
+            border-color: #3a7bd5;
+            color: #fff;
+        }
+        .example-btn .desc {
+            font-size: 11px;
+            color: #777;
+            margin-top: 2px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 120px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 8px;
+            color: #e0e0e0;
+            padding: 12px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            resize: vertical;
+            margin-top: 8px;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #3a7bd5;
+        }
+
+        .predict-btn {
+            width: 100%;
+            padding: 14px;
+            margin-top: 12px;
+            background: linear-gradient(135deg, #3a7bd5, #00d2ff);
+            border: none;
+            border-radius: 8px;
+            color: #fff;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .predict-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+        .predict-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .seq-info {
+            margin-top: 12px;
+            font-size: 12px;
+            color: #888;
+        }
+
+        .analysis-card {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 8px;
+            padding: 14px;
+            margin-top: 16px;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            font-size: 13px;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+        .stat-row:last-child { border-bottom: none; }
+        .stat-label { color: #999; }
+        .stat-value { color: #e0e0e0; font-weight: 500; }
+
+        /* ---- Right Panel ---- */
+        .right-panel {
+            display: grid;
+            grid-template-rows: 1fr 1fr;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            padding: 4px;
+            overflow: hidden;
+        }
+
+        .panel-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-card-header {
+            padding: 8px 14px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #3a7bd5;
+            background: rgba(255,255,255,0.02);
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .viewer-container {
+            flex: 1;
+            position: relative;
+            min-height: 0;
+        }
+
+        #viewer3d {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0; left: 0;
+        }
+
+        .chart-container {
+            flex: 1;
+            padding: 8px;
+            position: relative;
+            min-height: 0;
+        }
+
+        .chart-container canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        /* SS bar */
+        .ss-bar-container {
+            display: flex;
+            height: 24px;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 8px 14px;
+        }
+        .ss-segment { height: 100%; }
+
+        /* Loading overlay */
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .loading-overlay.active { display: flex; }
+
+        .spinner {
+            width: 50px; height: 50px;
+            border: 4px solid rgba(255,255,255,0.1);
+            border-top-color: #3a7bd5;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .loading-text {
+            color: #ccc;
+            font-size: 16px;
+        }
+
+        /* Style selector */
+        .style-select {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 4px;
+            color: #ccc;
+            padding: 2px 6px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        /* Legend */
+        .plddt-legend {
+            display: flex;
+            gap: 10px;
+            padding: 4px 14px;
+            font-size: 11px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .legend-dot {
+            width: 10px; height: 10px;
+            border-radius: 2px;
+        }
+
+        /* Placeholder */
+        .placeholder {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            color: #555;
+            font-size: 14px;
+            text-align: center;
+            padding: 20px;
+        }
+
+        /* Download button */
+        .download-btn {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 4px;
+            color: #aaa;
+            padding: 2px 8px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .download-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>Protein Structure Predictor</h1>
+        <div class="subtitle">Inspired by AlphaFold 3 (Abramson et al., Nature 2024) &mdash; Powered by ESMFold + Chou-Fasman</div>
+    </div>
+</div>
+
+<div class="main-container">
+    <!-- Left Panel -->
+    <div class="left-panel">
+        <div class="section-title">Example Proteins</div>
+        {% for key, ex in examples.items() %}
+        <button class="example-btn" data-seq="{{ ex.sequence }}">
+            <strong>{{ ex.name }}</strong>
+            <div class="desc">{{ ex.description }}</div>
+        </button>
+        {% endfor %}
+
+        <div class="section-title" style="margin-top: 20px;">Input Sequence</div>
+        <textarea id="sequenceInput" placeholder="Enter amino acid sequence (1-letter code)...&#10;Example: MQIFVKTLTGKTITLEVEPS...&#10;&#10;FASTA format also supported."></textarea>
+        <div class="seq-info" id="seqInfo">Enter a sequence or select an example above.</div>
+
+        <button class="predict-btn" id="predictBtn" onclick="predict()">
+            Predict Structure
+        </button>
+
+        <!-- Analysis Results -->
+        <div class="analysis-card" id="analysisCard" style="display:none;">
+            <div class="section-title">Sequence Analysis</div>
+            <div id="analysisContent"></div>
+        </div>
+    </div>
+
+    <!-- Right Panel -->
+    <div class="right-panel">
+        <!-- 3D Viewer -->
+        <div class="panel-card" style="grid-row: 1 / 3;">
+            <div class="panel-card-header">
+                <span>3D Structure (Interactive)</span>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <select class="style-select" id="viewStyle" onchange="changeViewStyle()">
+                        <option value="cartoon">Cartoon</option>
+                        <option value="stick">Stick</option>
+                        <option value="sphere">Sphere</option>
+                        <option value="line">Line</option>
+                    </select>
+                    <select class="style-select" id="colorScheme" onchange="changeViewStyle()">
+                        <option value="plddt">pLDDT Color</option>
+                        <option value="ss">Secondary Structure</option>
+                        <option value="chain">Chain</option>
+                        <option value="spectrum">Spectrum</option>
+                    </select>
+                    <button class="download-btn" id="downloadPdb" onclick="downloadPDB()" style="display:none;">Download PDB</button>
+                </div>
+            </div>
+            <div class="plddt-legend" id="plddtLegend" style="display:none;">
+                <div class="legend-item"><div class="legend-dot" style="background:#0053D6;"></div>Very High (>=90)</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#65CBF3;"></div>High (70-90)</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#FFDB13;"></div>Medium (50-70)</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#FF7D45;"></div>Low (&lt;50)</div>
+            </div>
+            <div class="viewer-container">
+                <div id="viewer3d">
+                    <div class="placeholder" id="viewerPlaceholder">
+                        Select a protein or enter a sequence<br>and click "Predict Structure"
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- pLDDT Chart -->
+        <div class="panel-card">
+            <div class="panel-card-header">Per-residue Confidence (pLDDT)</div>
+            <div class="chart-container">
+                <canvas id="plddtChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Secondary Structure + Hydrophobicity -->
+        <div class="panel-card">
+            <div class="panel-card-header">
+                <span>Residue Properties</span>
+                <select class="style-select" id="chartToggle" onchange="toggleChart()">
+                    <option value="hydro">Hydrophobicity Profile</option>
+                    <option value="composition">AA Composition</option>
+                </select>
+            </div>
+            <div class="ss-bar-container" id="ssBar"></div>
+            <div class="chart-container">
+                <canvas id="propsChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">Predicting 3D structure via ESMFold API...</div>
+</div>
+
+<script>
+let viewer = null;
+let currentPDB = null;
+let currentData = null;
+let plddtChart = null;
+let propsChart = null;
+
+// --- Example buttons ---
+document.querySelectorAll('.example-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const seq = this.dataset.seq;
+        document.getElementById('sequenceInput').value = seq;
+        updateSeqInfo(seq);
+    });
+});
+
+document.getElementById('sequenceInput').addEventListener('input', function() {
+    updateSeqInfo(this.value);
+});
+
+function updateSeqInfo(raw) {
+    let seq = raw.replace(/[^A-Za-z]/g, '').toUpperCase();
+    if (raw.trim().startsWith('>')) {
+        const lines = raw.split('\n');
+        seq = lines.filter(l => !l.startsWith('>')).join('').replace(/[^A-Za-z]/g, '').toUpperCase();
+    }
+    const info = document.getElementById('seqInfo');
+    if (seq.length === 0) {
+        info.textContent = 'Enter a sequence or select an example above.';
+    } else if (seq.length < 5) {
+        info.textContent = `${seq.length} residues (minimum 5 required)`;
+        info.style.color = '#e74c3c';
+    } else {
+        info.textContent = `${seq.length} residues${seq.length > 400 ? ' (will be trimmed to 400)' : ''}`;
+        info.style.color = '#888';
+    }
+}
+
+// --- Predict ---
+async function predict() {
+    const raw = document.getElementById('sequenceInput').value.trim();
+    if (!raw) { alert('Please enter an amino acid sequence.'); return; }
+
+    const btn = document.getElementById('predictBtn');
+    btn.disabled = true;
+    showLoading(true);
+
+    try {
+        const resp = await fetch('/api/predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sequence: raw }),
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            alert('Error: ' + data.error);
+            return;
+        }
+
+        currentData = data;
+        currentPDB = data.pdb;
+
+        // Update analysis panel
+        showAnalysis(data);
+
+        // Update 3D viewer
+        if (data.pdb) {
+            init3DViewer(data.pdb);
+            document.getElementById('downloadPdb').style.display = 'inline-block';
+            document.getElementById('plddtLegend').style.display = 'flex';
+        } else {
+            document.getElementById('viewer3d').innerHTML =
+                '<div class="placeholder">ESMFold API unavailable: ' + (data.api_error || 'unknown error') + '</div>';
+        }
+
+        // Update charts
+        if (data.pdb_analysis) {
+            drawPlddtChart(data.pdb_analysis.bfactors);
+        }
+        drawPropsChart(data);
+        drawSSBar(data.secondary_structure);
+
+    } catch (err) {
+        alert('Network error: ' + err.message);
+    } finally {
+        btn.disabled = false;
+        showLoading(false);
+    }
+}
+
+function showLoading(show) {
+    document.getElementById('loadingOverlay').classList.toggle('active', show);
+}
+
+// --- Analysis Panel ---
+function showAnalysis(data) {
+    const card = document.getElementById('analysisCard');
+    const content = document.getElementById('analysisContent');
+    const a = data.analysis;
+    const ss = data.secondary_structure;
+
+    content.innerHTML = `
+        <div class="stat-row"><span class="stat-label">Length</span><span class="stat-value">${a.length} aa</span></div>
+        <div class="stat-row"><span class="stat-label">Mol. Weight</span><span class="stat-value">${a.molecular_weight.toLocaleString()} Da</span></div>
+        <div class="stat-row"><span class="stat-label">GRAVY</span><span class="stat-value">${a.gravy} (${a.gravy > 0 ? 'Hydrophobic' : 'Hydrophilic'})</span></div>
+        <div class="stat-row"><span class="stat-label">Net Charge</span><span class="stat-value">${a.net_charge > 0 ? '+' : ''}${a.net_charge}</span></div>
+        <div class="stat-row"><span class="stat-label">Positive (R,K,H)</span><span class="stat-value">${a.positive_residues}</span></div>
+        <div class="stat-row"><span class="stat-label">Negative (D,E)</span><span class="stat-value">${a.negative_residues}</span></div>
+        <div style="margin-top:10px;"></div>
+        <div class="stat-row"><span class="stat-label">Alpha-helix</span><span class="stat-value" style="color:#FF4444;">${ss.helix_pct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Beta-sheet</span><span class="stat-value" style="color:#4488FF;">${ss.sheet_pct}%</span></div>
+        <div class="stat-row"><span class="stat-label">Coil</span><span class="stat-value" style="color:#44CC44;">${ss.coil_pct}%</span></div>
+        ${data.pdb_analysis ? `
+        <div style="margin-top:10px;"></div>
+        <div class="stat-row"><span class="stat-label">Total Atoms</span><span class="stat-value">${data.pdb_analysis.num_atoms_total}</span></div>
+        <div class="stat-row"><span class="stat-label">Avg Ca-Ca</span><span class="stat-value">${data.pdb_analysis.avg_ca_distance} A</span></div>
+        ` : ''}
+    `;
+    card.style.display = 'block';
+}
+
+// --- 3D Viewer ---
+function init3DViewer(pdb) {
+    const container = document.getElementById('viewer3d');
+    container.innerHTML = '';  // clear placeholder
+
+    viewer = $3Dmol.createViewer(container, {
+        backgroundColor: '#1a1a2e',
+        antialias: true,
+    });
+
+    viewer.addModel(pdb, 'pdb');
+    applyStyle();
+    viewer.zoomTo();
+    viewer.render();
+}
+
+function applyStyle() {
+    if (!viewer) return;
+    viewer.removeAllShapes();
+    viewer.setStyle({}, {});
+
+    const style = document.getElementById('viewStyle').value;
+    const color = document.getElementById('colorScheme').value;
+
+    let colorSpec;
+    if (color === 'plddt') {
+        colorSpec = {
+            prop: 'b',
+            gradient: new $3Dmol.Gradient.CustomLinear(
+                [0, 50, 70, 90, 100],
+                ['#FF7D45', '#FFDB13', '#FFDB13', '#65CBF3', '#0053D6']
+            )
+        };
+    } else if (color === 'ss') {
+        colorSpec = { prop: 'ss', map: { 'h': '#FF4444', 's': '#4488FF', 'c': '#44CC44', '': '#888888' } };
+    } else if (color === 'chain') {
+        colorSpec = 'chain';
+    } else {
+        colorSpec = 'spectrum';
+    }
+
+    const styleObj = {};
+    if (color === 'plddt') {
+        styleObj.colorfunc = function(atom) {
+            const b = atom.b;
+            if (b >= 90) return '#0053D6';
+            if (b >= 70) return '#65CBF3';
+            if (b >= 50) return '#FFDB13';
+            return '#FF7D45';
+        };
+    } else if (color === 'ss') {
+        styleObj.colorscheme = colorSpec;
+    } else if (color === 'chain') {
+        styleObj.colorscheme = 'chain';
+    } else {
+        styleObj.color = 'spectrum';
+    }
+
+    if (style === 'cartoon') {
+        if (color === 'plddt') {
+            viewer.setStyle({}, { cartoon: { colorfunc: styleObj.colorfunc } });
+        } else if (color === 'spectrum') {
+            viewer.setStyle({}, { cartoon: { color: 'spectrum' } });
+        } else {
+            viewer.setStyle({}, { cartoon: styleObj });
+        }
+    } else if (style === 'stick') {
+        if (color === 'plddt') {
+            viewer.setStyle({}, { stick: { colorfunc: styleObj.colorfunc } });
+        } else {
+            viewer.setStyle({}, { stick: { colorscheme: color === 'spectrum' ? 'spectral' : color } });
+        }
+    } else if (style === 'sphere') {
+        if (color === 'plddt') {
+            viewer.setStyle({}, { sphere: { colorfunc: styleObj.colorfunc, scale: 0.3 } });
+        } else {
+            viewer.setStyle({}, { sphere: { colorscheme: color === 'spectrum' ? 'spectral' : color, scale: 0.3 } });
+        }
+    } else {
+        if (color === 'plddt') {
+            viewer.setStyle({}, { line: { colorfunc: styleObj.colorfunc } });
+        } else {
+            viewer.setStyle({}, { line: { colorscheme: color === 'spectrum' ? 'spectral' : color } });
+        }
+    }
+
+    viewer.render();
+}
+
+function changeViewStyle() {
+    applyStyle();
+}
+
+function downloadPDB() {
+    if (!currentPDB) return;
+    const blob = new Blob([currentPDB], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'predicted_structure.pdb';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// --- Charts ---
+function drawPlddtChart(bfactors) {
+    const ctx = document.getElementById('plddtChart').getContext('2d');
+    if (plddtChart) plddtChart.destroy();
+
+    const colors = bfactors.map(b => {
+        if (b >= 90) return '#0053D6';
+        if (b >= 70) return '#65CBF3';
+        if (b >= 50) return '#FFDB13';
+        return '#FF7D45';
+    });
+
+    plddtChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: bfactors.map((_, i) => i + 1),
+            datasets: [{
+                data: bfactors,
+                backgroundColor: colors,
+                borderWidth: 0,
+                barPercentage: 1.0,
+                categoryPercentage: 1.0,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    display: true,
+                    title: { display: true, text: 'Residue', color: '#888', font: { size: 11 } },
+                    ticks: { color: '#666', maxTicksLimit: 15, font: { size: 10 } },
+                    grid: { display: false },
+                },
+                y: {
+                    min: 0, max: 100,
+                    title: { display: true, text: 'pLDDT', color: '#888', font: { size: 11 } },
+                    ticks: { color: '#666', font: { size: 10 } },
+                    grid: { color: 'rgba(255,255,255,0.05)' },
+                }
+            }
+        }
+    });
+}
+
+function drawSSBar(ss) {
+    const container = document.getElementById('ssBar');
+    container.innerHTML = '';
+    const colors = { 'H': '#FF4444', 'E': '#4488FF', 'C': '#44CC44' };
+    const seq = ss.sequence;
+    // Group consecutive same SS
+    let segments = [];
+    let cur = seq[0], count = 1;
+    for (let i = 1; i < seq.length; i++) {
+        if (seq[i] === cur) { count++; }
+        else { segments.push({ ss: cur, count }); cur = seq[i]; count = 1; }
+    }
+    segments.push({ ss: cur, count });
+
+    const total = seq.length;
+    segments.forEach(s => {
+        const div = document.createElement('div');
+        div.className = 'ss-segment';
+        div.style.width = (s.count / total * 100) + '%';
+        div.style.backgroundColor = colors[s.ss] || '#888';
+        div.title = `${s.ss === 'H' ? 'Helix' : s.ss === 'E' ? 'Sheet' : 'Coil'}: ${s.count} residues`;
+        container.appendChild(div);
+    });
+}
+
+function drawPropsChart(data) {
+    const mode = document.getElementById('chartToggle').value;
+    const ctx = document.getElementById('propsChart').getContext('2d');
+    if (propsChart) propsChart.destroy();
+
+    if (mode === 'hydro') {
+        const profile = data.analysis.hydrophobicity_profile;
+        const labels = profile.map((_, i) => i + 1);
+        const posData = profile.map(v => v > 0 ? v : 0);
+        const negData = profile.map(v => v <= 0 ? v : 0);
+
+        propsChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'Hydrophobic',
+                        data: posData,
+                        fill: 'origin',
+                        backgroundColor: 'rgba(255,165,0,0.25)',
+                        borderColor: 'rgba(255,165,0,0.6)',
+                        borderWidth: 1,
+                        pointRadius: 0,
+                    },
+                    {
+                        label: 'Hydrophilic',
+                        data: negData,
+                        fill: 'origin',
+                        backgroundColor: 'rgba(65,105,225,0.25)',
+                        borderColor: 'rgba(65,105,225,0.6)',
+                        borderWidth: 1,
+                        pointRadius: 0,
+                    },
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { labels: { color: '#888', font: { size: 10 } } },
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Residue', color: '#888', font: { size: 11 } },
+                        ticks: { color: '#666', maxTicksLimit: 15, font: { size: 10 } },
+                        grid: { display: false },
+                    },
+                    y: {
+                        title: { display: true, text: 'Hydrophobicity', color: '#888', font: { size: 11 } },
+                        ticks: { color: '#666', font: { size: 10 } },
+                        grid: { color: 'rgba(255,255,255,0.05)' },
+                    }
+                }
+            }
+        });
+    } else {
+        // Composition chart
+        const comp = data.analysis.composition;
+        const aaNames = Object.keys(comp);
+        const aaCounts = Object.values(comp);
+        const typeColors = {
+            'nonpolar': '#FFA500', 'polar': '#4169E1',
+            'positive': '#FF4444', 'negative': '#4444FF'
+        };
+        const aaColors = aaNames.map(aa => {
+            const props = {
+                'A':'nonpolar','R':'positive','N':'polar','D':'negative','C':'polar',
+                'E':'negative','Q':'polar','G':'nonpolar','H':'positive','I':'nonpolar',
+                'L':'nonpolar','K':'positive','M':'nonpolar','F':'nonpolar','P':'nonpolar',
+                'S':'polar','T':'polar','W':'nonpolar','Y':'polar','V':'nonpolar',
+            };
+            return typeColors[props[aa]] || '#888';
+        });
+
+        propsChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: aaNames,
+                datasets: [{
+                    data: aaCounts,
+                    backgroundColor: aaColors,
+                    borderWidth: 0,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: {
+                        ticks: { color: '#888', font: { size: 11 } },
+                        grid: { display: false },
+                    },
+                    y: {
+                        title: { display: true, text: 'Count', color: '#888', font: { size: 11 } },
+                        ticks: { color: '#666', font: { size: 10 } },
+                        grid: { color: 'rgba(255,255,255,0.05)' },
+                    }
+                }
+            }
+        });
+    }
+}
+
+function toggleChart() {
+    if (currentData) drawPropsChart(currentData);
+}
+</script>
+</body>
+</html>
